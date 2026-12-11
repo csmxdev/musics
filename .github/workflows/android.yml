@@ -1,0 +1,100 @@
+name: Build Android APK
+
+# Repo তে csm-music-library.zip আপলোড করলে নিজে unzip + keystore তৈরি/লোড + build করে।
+# Repo অবশ্যই PRIVATE হতে হবে (signing key `signing` branch এ থাকে)।
+on:
+  push:
+    paths: ['csm-music-library.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          test -f csm-music-library.zip || { echo "::error::csm-music-library.zip পাওয়া যায়নি"; exit 1; }
+          mkdir -p build && unzip -q -o csm-music-library.zip -d build
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # প্রথমবার keystore বানিয়ে `signing` branch এ রাখে; পরের বার একই keystore লোড করে (SHA-1 একই থাকে)
+      - name: Load or create signing keystore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -e
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          mkdir -p "$RUNNER_TEMP/sign" && cd "$RUNNER_TEMP/sign"
+          if git ls-remote --exit-code --heads "$REMOTE" signing >/dev/null 2>&1; then
+            git clone -q --depth 1 --branch signing "$REMOTE" repo
+          else
+            if [ "$IS_PRIVATE" != "true" ]; then
+              echo "::error::Repo Public আছে। Settings → General → Danger Zone → Change visibility → Private করুন, তারপর আবার চালান।"
+              exit 1
+            fi
+            PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$PASS"
+            mkdir repo && cd repo && git init -q -b signing
+            keytool -genkeypair -keystore release.jks -alias csm -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=CSM Music Library, O=CSM, C=BD" >/dev/null 2>&1
+            printf 'password=%s\nalias=csm\n' "$PASS" > keystore.properties
+            git add . && git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Add signing key"
+            git push -q "$REMOTE" signing
+            cd ..
+          fi
+          PASS=$(grep '^password=' repo/keystore.properties | cut -d= -f2)
+          echo "::add-mask::$PASS"
+          {
+            echo "KEYSTORE_PATH=$PWD/repo/release.jks"
+            echo "KEYSTORE_PASSWORD=$PASS"
+            echo "KEY_ALIAS=csm"
+            echo "KEY_PASSWORD=$PASS"
+          } >> "$GITHUB_ENV"
+          SHA1=$(keytool -list -v -keystore repo/release.jks -alias csm -storepass "$PASS" | grep 'SHA1:' | sed 's/.*SHA1: *//')
+          {
+            echo "### 🔑 App SHA-1 (Firebase → Project settings → Android app → Add fingerprint)"
+            echo '```'
+            echo "$SHA1"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "APP_SHA1=$SHA1" >> "$GITHUB_ENV"
+          echo "SHA-1: $SHA1"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Service account দিয়ে: Android app তৈরি/খোঁজা → SHA-1 যোগ → google-services.json নামানো (সব auto)
+      - name: Firebase auto-setup (google-services.json)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON secret ব্যবহার হচ্ছে (manual override)"
+            printf '%s' "$GOOGLE_SERVICES_JSON" > build/app/google-services.json
+          else
+            node build/tools/firebase-setup.mjs android --sha1 "$APP_SHA1" --package com.csm.musiclibrary --out build/app/google-services.json
+          fi
+
+      - name: Build release APK
+        working-directory: build
+        env:
+          PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CSM-Music-Library-APK
+          path: build/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
