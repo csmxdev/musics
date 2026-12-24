@@ -103,8 +103,14 @@ jobs:
           CSM_AI_URL_V9: ${{ secrets.CSM_AI_URL_V9 }}
         run: gradle assembleRelease --no-daemon
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CSM-Music-Library-APK
-          path: build/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+      # Artifact storage quota লাগে না: APK যায় Releases-এ
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s globstar nullglob
+          apks=(build/app/build/outputs/apk/**/*.apk)
+          [ ${#apks[@]} -gt 0 ] || { echo "::error::APK পাওয়া যায়নি"; exit 1; }
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" "${apks[@]}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "CSM Music Library build $GITHUB_RUN_NUMBER" --notes "Auto build"
