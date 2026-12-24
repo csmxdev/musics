@@ -93,6 +93,10 @@ jobs:
           PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
           CAT_WORKER_URL: ${{ secrets.CAT_WORKER_URL }}
           CAT_WORKER_BACKUP_URL: ${{ secrets.CAT_WORKER_BACKUP_URL }}
+          CSM_AI_URL_V3: ${{ secrets.CSM_AI_URL_V3 }}
+          CSM_AI_URL_V4: ${{ secrets.CSM_AI_URL_V4 }}
+          CSM_AI_URL_V5: ${{ secrets.CSM_AI_URL_V5 }}
+          CSM_AI_URL_V6: ${{ secrets.CSM_AI_URL_V6 }}
         run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
