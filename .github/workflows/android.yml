@@ -97,6 +97,9 @@ jobs:
           CSM_AI_URL_V4: ${{ secrets.CSM_AI_URL_V4 }}
           CSM_AI_URL_V5: ${{ secrets.CSM_AI_URL_V5 }}
           CSM_AI_URL_V6: ${{ secrets.CSM_AI_URL_V6 }}
+          CSM_AI_URL_V7: ${{ secrets.CSM_AI_URL_V7 }}
+          CSM_AI_URL_V8: ${{ secrets.CSM_AI_URL_V8 }}
+          CSM_AI_URL_V9: ${{ secrets.CSM_AI_URL_V9 }}
         run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
