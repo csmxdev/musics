@@ -91,6 +91,7 @@ jobs:
         working-directory: build
         env:
           PRIVACY_POLICY_URL: ${{ secrets.PRIVACY_POLICY_URL }}
+          CSM_AI_REGISTRY_URL: ${{ secrets.CSM_AI_REGISTRY_URL }}
           CAT_WORKER_URL: ${{ secrets.CAT_WORKER_URL }}
           CAT_WORKER_BACKUP_URL: ${{ secrets.CAT_WORKER_BACKUP_URL }}
           CSM_AI_URL_V3: ${{ secrets.CSM_AI_URL_V3 }}
